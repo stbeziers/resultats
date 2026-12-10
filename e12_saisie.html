@@ -6,7 +6,7 @@
   est interdite sans l'autorisation écrite préalable de l'auteur (Code de la propriété
   intellectuelle, art. L.122-4 et L.335-2). Voir le fichier LICENCE.
 -->
-<!-- 12 H PAR ÉQUIPES — Saisie (équipes, postes, matches) — v1.2 — 07/10/2026 -->
+<!-- 12 H PAR ÉQUIPES — Saisie (équipes, postes, matches) — v1.4 — 27/11/2026 -->
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
@@ -83,6 +83,10 @@
     .m input { width:100%; padding:6px 4px; border:1px solid #d9cfbf; border-radius:6px; text-align:center; font-family:'Rajdhani',sans-serif; font-size:1.1rem; font-weight:700; }
     .m input.x { font-size:.95rem; font-weight:600; }
     .m input.bad { border-color:var(--red); background:#fef2f2; }
+    .m .ser { display:grid; gap:3px; margin-bottom:4px; }
+    .m .ser input { padding:4px 1px; font-size:.88rem; font-weight:600; background:#fff; }
+    .m .ser input::placeholder { font-size:.7rem; color:#b8ab95; font-weight:500; }
+    .m input[readonly] { background:#f3efe7; color:var(--red); cursor:default; }
     .m .lab { display:grid; grid-template-columns:1.6fr 1fr; gap:4px; font-size:.64rem; color:var(--muted); text-align:center; text-transform:uppercase; letter-spacing:.04em; }
     .saved { position:fixed; bottom:16px; right:16px; background:var(--ok); color:#fff; padding:8px 14px; border-radius:10px; font-weight:600; opacity:0; transition:opacity .3s; pointer-events:none; }
     .saved.on { opacity:1; }
@@ -222,7 +226,7 @@
   const BASE = CLUB_PATH + '/' + compId + '/e12';
   let ST = E12.settings(), TEAMS = {}, WAIT = {}, COUNT = 0, editingId = null, started = false;
 
-  document.getElementById('ver').textContent = E12.VERSION;
+  document.getElementById('ver').textContent = 'v1.4 — 27/11/2026';
   document.getElementById('lnkClass').href = 'e12_classement.html?comp=' + encodeURIComponent(compId || '');
   document.getElementById('lnkPostes').href = 'e12_classement.html?vue=postes&comp=' + encodeURIComponent(compId || '');
   E12.applyLogo(compId);
@@ -375,7 +379,10 @@
     const ts = E12.teamStats(t, ST);
     const sa = E12.shooterStats(t, 'a', ST), sb = E12.shooterStats(t, 'b', ST);
     const na = E12.assigned(t, 'a', ST), nb = E12.assigned(t, 'b', ST);
-    const short = p => p ? E((p.nom || '').toUpperCase() + ' ' + (p.prenom ? p.prenom[0] + '.' : '')) : '?';
+    // Nom + initiale du prénom ; prénom complet si les deux tireurs auraient la même étiquette (ex. SARDA J. / SARDA J.)
+    const ini = p => p ? (p.nom || '').toUpperCase() + ' ' + (p.prenom ? p.prenom[0].toUpperCase() + '.' : '') : '';
+    const same = ini(t.a) !== '' && ini(t.a) === ini(t.b);
+    const short = p => p ? E(same ? E12.person(p) : ini(p)) : '?';
     const sug = suggestions(t);
     const q = (n, s) => `<span class="q ${n > ST.parTireur ? 'over' : n === ST.parTireur ? 'full' : ''}">${s.n}/${ST.parTireur} · ${E12.fmt(s.total, dec) || 0} pts · ${s.mouches} X</span>`;
     const shLine = (w, p, s, n) => `<div class="sh ${w}"><span class="n">${w === 'a' ? '1' : '2'} · ${E(E12.person(p))}</span>`
@@ -387,17 +394,25 @@
       const who = ST.alterne ? E12.fixedShooter(k) : (r.t || sug[k]);
       const s = (r.s === undefined || r.s === null) ? '' : E12.fmt(Number(r.s), dec);
       const x = (r.x === undefined || r.x === null) ? '' : r.x;
+      const ser = Array.isArray(r.ser) ? r.ser : (r.ser && typeof r.ser === 'object' ? Object.values(r.ser) : []);
+      const hasSer = ser.some(v => v !== '' && v !== null && v !== undefined);
+      let serHtml = '';
+      for (let j = 0; j < NSER(); j++) {
+        const sv = (ser[j] === undefined || ser[j] === null || ser[j] === '') ? '' : E12.fmt(Number(ser[j]), dec);
+        serHtml += `<input id="r_${id}_${k}_${j}" inputmode="${dec ? 'decimal' : 'numeric'}" value="${sv}" placeholder="S${j + 1}" title="Série ${j + 1} (10 coups, sur ${dec ? '109' : '100'})" onchange="setSeries('${id}',${k})" onkeydown="nextOnEnter(event)">`;
+      }
       cells += `<div class="m ${ST.alterne ? who : (r.t ? r.t : '')}">
         <div class="mt"><span>MATCH ${k}</span>${r.s !== undefined && r.s !== null ? '✔' : ''}</div>
         <select id="t_${id}_${k}" onchange="setShooter('${id}',${k},this)" ${ST.alterne ? 'disabled title="Tour de rôle imposé"' : 'title="Tireur de ce match"'}>
           <option value="a" ${who === 'a' ? 'selected' : ''}>1 · ${short(t.a)}</option>
           <option value="b" ${who === 'b' ? 'selected' : ''}>2 · ${short(t.b)}</option>
         </select>
+        <div class="ser" style="grid-template-columns:repeat(${NSER()}, 1fr)">${serHtml}</div>
         <div class="in">
-          <input id="s_${id}_${k}" inputmode="${dec ? 'decimal' : 'numeric'}" value="${s}" placeholder="${dec ? '0,0' : '—'}" onchange="setScore('${id}',${k},'s')" onkeydown="nextOnEnter(event)">
+          <input id="s_${id}_${k}" inputmode="${dec ? 'decimal' : 'numeric'}" value="${s}" placeholder="${dec ? '0,0' : '—'}" ${hasSer ? 'readonly title="Total calculé à partir des séries"' : ''} onchange="setScore('${id}',${k},'s')" onkeydown="nextOnEnter(event)">
           <input id="x_${id}_${k}" class="x" inputmode="numeric" value="${x}" placeholder="X" onchange="setScore('${id}',${k},'x')" onkeydown="nextOnEnter(event)">
         </div>
-        <div class="lab"><span>points</span><span>mouches</span></div>
+        <div class="lab"><span>total</span><span>mouches</span></div>
       </div>`;
     }
     const dup = t.poste && postes[t.poste] > 1;
@@ -464,7 +479,7 @@
   function nextOnEnter(e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const all = Array.from(document.querySelectorAll('#list .m input'));
+    const all = Array.from(document.querySelectorAll('#list .m input:not([readonly])'));
     const i = all.indexOf(e.target);
     e.target.blur();
     if (all[i + 1]) setTimeout(() => { const n = document.getElementById(all[i + 1].id); if (n) { n.focus(); n.select(); } }, 30);
@@ -501,7 +516,49 @@
     if (s === null && x === null) return ref.set(r.t && !ST.alterne ? { t: r.t } : null).then(flash).catch(errAlert);
     const val = { t: w, s: s === null ? null : Math.round(s * 10) / 10, x: x === null ? 0 : x };
     if (s === null) delete val.s;
-    ref.set(val).then(flash).catch(errAlert);
+    if (r.ser) val.ser = r.ser;
+    saveMatch(ref, val);
+  }
+
+  // ─── Séries de 10 coups (sur 100 au pistolet, sur 109 à la carabine) ───
+  // Nombre de séries par match = coups / 10 (ex. 40 coups → 4 séries). Le total du match est calculé.
+  function NSER() { return Math.max(1, Math.ceil((ST.coups || 40) / 10)); }
+  function setSeries(id, k) {
+    const t = TEAMS[id]; if (!t) return;
+    const dec = E12.isDec(t.disc), maxSer = dec ? 109 : 100;
+    const w = ST.alterne ? E12.fixedShooter(k) : document.getElementById('t_' + id + '_' + k).value;
+    const r = (t.m || {})[k] || {};
+    if (!ST.alterne && !r.t && E12.assigned(t, w, ST, k) >= ST.parTireur) return alert(`${E12.person(t[w])} a déjà ${ST.parTireur} matches : choisissez l'autre tireur.`);
+    const vals = [];
+    for (let j = 0; j < NSER(); j++) {
+      const el = document.getElementById('r_' + id + '_' + k + '_' + j);
+      const raw = el.value.trim(), n = E12.num(raw);
+      const okFmt = n !== null && (dec ? Math.abs(n * 10 - Math.round(n * 10)) < 1e-6 : Number.isInteger(n));
+      const bad = raw !== '' && (n === null || n < 0 || n > maxSer || !okFmt);
+      el.classList.toggle('bad', bad);
+      if (bad) return alert(dec ? `Série carabine invalide : de 0 à 109,0, au dixième (ex : 102,4).` : `Série pistolet invalide : nombre entier de 0 à 100.`);
+      vals.push(raw === '' ? '' : Math.round(n * 10) / 10);
+    }
+    const ref = db.ref(BASE + '/teams/' + id + '/m/' + k);
+    const filled = vals.filter(v => v !== '');
+    const x = E12.num(document.getElementById('x_' + id + '_' + k).value);
+    if (!filled.length) {
+      // Plus aucune série : on garde le total déjà saisi (redevient modifiable à la main)
+      const val = Object.assign({}, r); delete val.ser;
+      if (val.s === undefined && !val.x) return ref.set(val.t && !ST.alterne ? { t: val.t } : null).then(flash).catch(errAlert);
+      val.t = w;
+      return saveMatch(ref, val);
+    }
+    const total = Math.round(filled.reduce((a, v) => a + v, 0) * 10) / 10;
+    saveMatch(ref, { t: w, s: total, x: x === null ? 0 : x, ser: vals });
+  }
+  // Enregistre un match ; si la base refuse le détail des séries (règles Firebase), réessaie sans.
+  function saveMatch(ref, val) {
+    return ref.set(val).then(flash).catch(e => {
+      if (!val.ser) return errAlert(e);
+      const v2 = Object.assign({}, val); delete v2.ser;
+      return ref.set(v2).then(() => { flash(); if (!saveMatch.warned) { saveMatch.warned = true; alert("Le total est enregistré, mais la base refuse le détail des séries.\nIl faut autoriser le champ « ser » dans les règles Firebase (nœud e12)."); } }).catch(errAlert);
+    });
   }
 
   function setPoste(id, v) {
